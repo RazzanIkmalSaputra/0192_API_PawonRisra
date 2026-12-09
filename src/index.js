@@ -24,6 +24,9 @@ app.get('/api', (req, res) => {
   });
 });
 
+const authRoutes = require('./routes/authRoutes');
+app.use('/api/auth', authRoutes);
+
 // Jalankan server dan sinkronisasi 7 tabel ERD ke PostgreSQL
 const startServer = async () => {
   try {
