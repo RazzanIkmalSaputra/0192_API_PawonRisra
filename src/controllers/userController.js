@@ -17,7 +17,7 @@ const getAllUsers = async (req, res) => {
 
     const users = await User.findAll({
       where: whereClause,
-      attributes: ['id', 'name', 'email', 'role', 'status', 'createdAt', 'updatedAt'],
+      attributes: ['id', 'name', 'email', 'role', 'status'],
       order: [['id', 'ASC']],
     });
 
