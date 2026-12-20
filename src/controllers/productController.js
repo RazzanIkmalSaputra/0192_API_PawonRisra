@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
-const { Product, Category, ProductAttribute } = require('../models');
+const { Op } = require('sequelize');
+const { Product, Category, ProductAttribute, OrderItem } = require('../models');
 
 // Helper untuk parsing JSON attributes saat dikirim lewat form-data
 const parseAttributes = (rawAttributes) => {
@@ -24,21 +25,28 @@ const removeImageFile = (imageUrl) => {
   }
 };
 
-// 1. GET /api/products — Ambil semua produk (mendukung filter category_id & search)
+// 1. GET /api/products — Query ?search=<kata>&category_id=<id>
 const getAllProducts = async (req, res) => {
   try {
-    const { category_id } = req.query;
+    const { search, category_id } = req.query;
     const whereClause = {};
 
     if (category_id) {
       whereClause.category_id = category_id;
     }
 
+    if (search) {
+      whereClause[Op.or] = [
+        { name: { [Op.iLike]: `%${search}%` } },
+        { '$category.name$': { [Op.iLike]: `%${search}%` } },
+      ];
+    }
+
     const products = await Product.findAll({
       where: whereClause,
       include: [
         { model: Category, as: 'category', attributes: ['id', 'name', 'extra_attributes'] },
-        { model: ProductAttribute, as: 'attributes', attributes: ['id', 'attribute_name', 'attribute_value'] },
+        { model: ProductAttribute, as: 'attributes', attributes: ['id', 'attribute_key', 'attribute_value'] },
       ],
       order: [['id', 'DESC']],
     });
@@ -55,45 +63,22 @@ const getAllProducts = async (req, res) => {
   }
 };
 
-// 2. GET /api/products/:id — Detail satu produk
-const getProductById = async (req, res) => {
+// 2. POST /api/products — Khusus Admin
+const createProduct = async (req, res) => {
   try {
-    const { id } = req.params;
+    const { category_id, name, description, price, stock, min_stock, attributes } = req.body;
 
-    const product = await Product.findByPk(id, {
-      include: [
-        { model: Category, as: 'category', attributes: ['id', 'name', 'extra_attributes'] },
-        { model: ProductAttribute, as: 'attributes', attributes: ['id', 'attribute_name', 'attribute_value'] },
-      ],
-    });
-
-    if (!product) {
-      return res.status(404).json({
-        message: 'Produk tidak ditemukan.',
+    if (!category_id || !name || price === undefined || stock === undefined) {
+      if (req.file) removeImageFile(req.file.filename);
+      return res.status(400).json({
+        message: 'Kategori, nama produk, harga, dan stok wajib diisi.',
       });
     }
 
-    return res.status(200).json({
-      message: 'Detail produk berhasil diambil.',
-      data: product,
-    });
-  } catch (error) {
-    return res.status(500).json({
-      message: 'Gagal mengambil detail produk.',
-      error: error.message,
-    });
-  }
-};
-
-// 3. POST /api/products — Tambah produk baru + upload foto + atribut dinamis (Khusus Admin)
-const createProduct = async (req, res) => {
-  try {
-    const { name, description, price, stock, category_id, attributes } = req.body;
-
-    if (!name || !price || !category_id) {
+    if (Number(price) <= 0 || Number(stock) < 0) {
       if (req.file) removeImageFile(req.file.filename);
       return res.status(400).json({
-        message: 'Nama produk, harga, dan kategori wajib diisi.',
+        message: 'Harga harus lebih dari 0 dan stok minimal 0.',
       });
     }
 
@@ -108,22 +93,22 @@ const createProduct = async (req, res) => {
     const image_url = req.file ? `/uploads/${req.file.filename}` : null;
 
     const newProduct = await Product.create({
+      category_id: Number(category_id),
       name: name.trim(),
       description: description || null,
       price: Number(price),
-      stock: stock !== undefined ? Number(stock) : 0,
-      category_id: Number(category_id),
+      stock: Number(stock),
+      min_stock: min_stock !== undefined ? Number(min_stock) : 5,
       image_url,
     });
 
-    // Simpan atribut dinamis jika ada
     const parsedAttrs = parseAttributes(attributes);
     if (parsedAttrs.length > 0) {
       const attrRows = parsedAttrs
-        .filter((attr) => attr.attribute_name && attr.attribute_value !== undefined)
+        .filter((attr) => attr.attribute_key && attr.attribute_value !== undefined)
         .map((attr) => ({
           product_id: newProduct.id,
-          attribute_name: attr.attribute_name,
+          attribute_key: attr.attribute_key,
           attribute_value: String(attr.attribute_value),
         }));
 
@@ -135,7 +120,7 @@ const createProduct = async (req, res) => {
     const result = await Product.findByPk(newProduct.id, {
       include: [
         { model: Category, as: 'category', attributes: ['id', 'name', 'extra_attributes'] },
-        { model: ProductAttribute, as: 'attributes', attributes: ['id', 'attribute_name', 'attribute_value'] },
+        { model: ProductAttribute, as: 'attributes', attributes: ['id', 'attribute_key', 'attribute_value'] },
       ],
     });
 
@@ -152,11 +137,11 @@ const createProduct = async (req, res) => {
   }
 };
 
-// 4. PUT /api/products/:id — Perbarui produk & atribut (Khusus Admin)
+// 3. PUT /api/products/:id — Khusus Admin
 const updateProduct = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, description, price, stock, category_id, attributes } = req.body;
+    const { category_id, name, description, price, stock, min_stock, attributes } = req.body;
 
     const product = await Product.findByPk(id);
     if (!product) {
@@ -164,6 +149,16 @@ const updateProduct = async (req, res) => {
       return res.status(404).json({
         message: 'Produk tidak ditemukan.',
       });
+    }
+
+    if (price !== undefined && Number(price) <= 0) {
+      if (req.file) removeImageFile(req.file.filename);
+      return res.status(400).json({ message: 'Harga harus lebih dari 0.' });
+    }
+
+    if (stock !== undefined && Number(stock) < 0) {
+      if (req.file) removeImageFile(req.file.filename);
+      return res.status(400).json({ message: 'Stok tidak boleh kurang dari 0.' });
     }
 
     if (category_id !== undefined) {
@@ -183,23 +178,23 @@ const updateProduct = async (req, res) => {
     }
 
     await product.update({
+      category_id: category_id !== undefined ? Number(category_id) : product.category_id,
       name: name !== undefined ? name.trim() : product.name,
       description: description !== undefined ? description : product.description,
       price: price !== undefined ? Number(price) : product.price,
       stock: stock !== undefined ? Number(stock) : product.stock,
-      category_id: category_id !== undefined ? Number(category_id) : product.category_id,
+      min_stock: min_stock !== undefined ? Number(min_stock) : product.min_stock,
       image_url,
     });
 
-    // Jika atribut dikirim ulang, perbarui atribut produk
     if (attributes !== undefined) {
       await ProductAttribute.destroy({ where: { product_id: product.id } });
       const parsedAttrs = parseAttributes(attributes);
       const attrRows = parsedAttrs
-        .filter((attr) => attr.attribute_name && attr.attribute_value !== undefined)
+        .filter((attr) => attr.attribute_key && attr.attribute_value !== undefined)
         .map((attr) => ({
           product_id: product.id,
-          attribute_name: attr.attribute_name,
+          attribute_key: attr.attribute_key,
           attribute_value: String(attr.attribute_value),
         }));
 
@@ -211,7 +206,7 @@ const updateProduct = async (req, res) => {
     const updated = await Product.findByPk(product.id, {
       include: [
         { model: Category, as: 'category', attributes: ['id', 'name', 'extra_attributes'] },
-        { model: ProductAttribute, as: 'attributes', attributes: ['id', 'attribute_name', 'attribute_value'] },
+        { model: ProductAttribute, as: 'attributes', attributes: ['id', 'attribute_key', 'attribute_value'] },
       ],
     });
 
@@ -228,7 +223,7 @@ const updateProduct = async (req, res) => {
   }
 };
 
-// 5. DELETE /api/products/:id — Hapus produk beserta foto & atributnya (Khusus Admin)
+// 4. DELETE /api/products/:id — Khusus Admin (ditolak jika sudah masuk order_items)
 const deleteProduct = async (req, res) => {
   try {
     const { id } = req.params;
@@ -237,6 +232,13 @@ const deleteProduct = async (req, res) => {
     if (!product) {
       return res.status(404).json({
         message: 'Produk tidak ditemukan.',
+      });
+    }
+
+    const usedInOrder = await OrderItem.findOne({ where: { product_id: product.id } });
+    if (usedInOrder) {
+      return res.status(400).json({
+        message: 'Produk tidak dapat dihapus karena sudah tercatat dalam riwayat transaksi pesanan.',
       });
     }
 
@@ -257,7 +259,6 @@ const deleteProduct = async (req, res) => {
 
 module.exports = {
   getAllProducts,
-  getProductById,
   createProduct,
   updateProduct,
   deleteProduct,

@@ -2,7 +2,6 @@ const express = require('express');
 const router = express.Router();
 const {
   getAllProducts,
-  getProductById,
   createProduct,
   updateProduct,
   deleteProduct,
@@ -10,11 +9,10 @@ const {
 const { verifyToken, isAdmin } = require('../middleware/authMiddleware');
 const upload = require('../middleware/uploadMiddleware');
 
-// Publik (bisa diakses Customer & Admin)
-router.get('/', getAllProducts);
-router.get('/:id', getProductById);
+// Auth (Customer & Admin)
+router.get('/', verifyToken, getAllProducts);
 
-// Khusus Admin (menggunakan multipart/form-data dengan field foto bernama 'image')
+// Khusus Admin
 router.post('/', verifyToken, isAdmin, upload.single('image'), createProduct);
 router.put('/:id', verifyToken, isAdmin, upload.single('image'), updateProduct);
 router.delete('/:id', verifyToken, isAdmin, deleteProduct);
