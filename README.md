@@ -12,8 +12,11 @@ Berikut adalah linimasa pengembangan proyek **Pawon Risra** (`0192_API_PawonRisr
 * **Manajemen Kategori Camilan (CRUDS 1)** ( `cbe3036`, `483d389`, `efe20f1`, `731a36c` ): Implementasi controller CRUD kategori camilan dengan validasi relasi produk, penambahan rute `/api/categories` yang dilindungi autentikasi Admin, serta pendaftaran endpoint kategori ke server utama.
 
 ### 📅 Minggu 3 (20 Desember 2026)
-- **Manajemen Produk & Upload Foto** ( `hash_produk` ): Implementasi CRUD `/api/products` lengkap dengan *upload* foto produk (`multipart/form-data`) via Multer serta relasi atribut dinamis (`attribute_key`, `attribute_value`).
-- **Manajemen Pesanan & Verifikasi Pembayaran** ( `hash_orders` ): Implementasi 7 endpoint `/api/orders` (termasuk unggah bukti pembayaran, pembatalan pesanan, dan transaksi Sequelize untuk pengurangan/pengembalian stok otomatis).
-- **Manajemen Stok & Riwayat Mutasi** ( `hash_stok` ): Implementasi CRUD `/api/stock-movements` khusus Admin untuk pencatatan mutasi `MASUK`/`KELUAR` dan penyesuaian stok produk.
-- **Manajemen Akun Pengguna & Perbaikan** ( `hash_users`, `hash_fix` ): Implementasi CRUD `/api/users` khusus Admin beserta validasi status `Aktif`/`Nonaktif`, serta penghapusan kolom `createdAt`/`updatedAt` agar sesuai Kamus Data SRS.
-- **Pengujian & Dokumentasi** ( `hash_readme` ): Pengujian seluruh endpoint melalui Postman dan penyusunan dokumentasi `README.md`.
+* **Manajemen Produk & Upload Foto (CRUDS 2)** ( `4a9342e`, `9e13067`, `d26a025`, `40c2070`, `672a640` ): Konfigurasi Multer untuk *upload* foto produk (`multipart/form-data`), pendaftaran rute `/api/products` ke server utama, serta penyesuaian modul produk dengan spesifikasi SRS.
+* **Manajemen Pesanan & Verifikasi Pembayaran (CRUDS 3)** ( `7c56012` ): Implementasi modul API `/api/orders` beserta sinkronisasi stok sesuai SRS.
+* **Manajemen Stok & Riwayat Mutasi (CRUDS 4)** ( `29ace0c` ): Implementasi CRUD `/api/stock-movements` khusus Admin untuk pencatatan mutasi `MASUK`/`KELUAR` dan penyesuaian stok otomatis sesuai SRS.
+* **Manajemen Akun Pengguna & Perbaikan (CRUDS 5)** ( `bd8a4c4`, `57a3a81` ): Implementasi CRUD `/api/users` khusus Admin beserta validasi status `Aktif`/`Nonaktif`, serta penghapusan kolom `createdAt`/`updatedAt` pada `GET /api/users` agar sesuai Kamus Data SRS.
+* **Dokumentasi & Progress Mingguan** ( `0495774`, `d817390` ): Penambahan ringkasan progres mingguan serta pelengkapan dokumentasi REST API dan *weekly progress* pada `README.md` sesuai SRS.
+
+### 📅 Minggu 4 (28 Desember 2026)
+* **Penyelarasan Akhir & Kepatuhan SRS** ( `ca00cb8`, `f952659`, `8480b1b` ): Penambahan fitur pencarian pada `GET /api/categories` dan pembaruan persyaratan *request*, penghapusan format `webp` pada filter *upload* gambar agar hanya menerima JPG/JPEG/PNG, serta penambahan middleware `isCustomer` pada rute pesanan untuk kontrol akses.
