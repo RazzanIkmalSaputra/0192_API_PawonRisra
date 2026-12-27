@@ -20,13 +20,6 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
-app.get('/api', (req, res) => {
-  res.status(200).json({
-    message: 'REST API Pawon Risra berjalan normal',
-    version: '0.1',
-  });
-});
-
 app.use('/api/auth', authRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/products', productRoutes);
@@ -45,7 +38,7 @@ const startServer = async () => {
     await seedDefaultUsers();
 
     app.listen(PORT, () => {
-      console.log(`Server Pawon Risra berjalan di http://localhost:${PORT}/api`);
+      console.log(`Server Pawon Risra berjalan di http://localhost:${PORT}`);
     });
   } catch (error) {
     console.error('Gagal menghubungkan ke database:', error.message);
