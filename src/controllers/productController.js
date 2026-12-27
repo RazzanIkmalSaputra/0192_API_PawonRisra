@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Op } = require('sequelize');
-const { Product, Category, ProductAttribute, OrderItem } = require('../models');
+const { Product, Category, ProductAttribute, OrderItem, StockMovement } = require('../models');
 
 // Helper untuk parsing JSON attributes saat dikirim lewat form-data
 const parseAttributes = (rawAttributes) => {
@@ -223,7 +223,7 @@ const updateProduct = async (req, res) => {
   }
 };
 
-// 4. DELETE /api/products/:id — Khusus Admin (ditolak jika sudah masuk order_items)
+// 4. DELETE /api/products/:id — Khusus Admin (ditolak jika sudah masuk order_items / stock_movements)
 const deleteProduct = async (req, res) => {
   try {
     const { id } = req.params;
@@ -239,6 +239,13 @@ const deleteProduct = async (req, res) => {
     if (usedInOrder) {
       return res.status(400).json({
         message: 'Produk tidak dapat dihapus karena sudah tercatat dalam riwayat transaksi pesanan.',
+      });
+    }
+
+    const hasStockMovement = await StockMovement.findOne({ where: { product_id: product.id } });
+    if (hasStockMovement) {
+      return res.status(400).json({
+        message: 'Produk tidak dapat dihapus karena sudah memiliki riwayat mutasi stok.',
       });
     }
 
