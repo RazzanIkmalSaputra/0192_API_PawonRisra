@@ -1,3 +1,10 @@
+# 0192_API_PawonRisra
+
+Backend REST API Pawon Risra (Node.js, Express 5, Sequelize 6, PostgreSQL `pawon_risra`, JWT + RBAC, upload JPG/JPEG/PNG maks. 2 MB).
+
+* Base URL Lokal: `http://localhost:3000/api` | Emulator Android: `http://10.0.2.2:3000/api`
+* Akun bawaan: `admin@pawonrisra.com` / `admin123` & `customer@pawonrisra.com` / `customer123`
+* Cakupan: 7 tabel ERD, 26 endpoint (`auth`, `categories`, `products`, `orders`, `stock-movements`, `users`).
 
 Berikut adalah linimasa pengembangan proyek **Pawon Risra** (`0192_API_PawonRisra`) yang direkonstruksi secara riil berdasarkan riwayat *git commit*:
 
@@ -29,4 +36,4 @@ Penyelarasan Fitur & Kontrol Akses SRS ( ca00cb8, f952659, 8480b1b, d9da82d, c21
 
 Pembersihan, Refaktor & Validasi Email ( 68e1015, 610e86a, 63ecc47, 2e96c4a, 81e668e ): Penghapusan endpoint non-SRS GET /api, penambahan validasi format & normalisasi email pada registrasi/login, serta penambahan pengecekan stock_movements saat penghapusan produk.
 
-Pemulihan Modul & Validasi Akhir ( f07ddb2, 2c7f028, c4f716b, 8ff3e0d, 65ed98a, 55dc155 ): Pemulihan penuh modul orderController dan userController, penambahan global error handler Multer/JSON (400), serta penguatan validasi bilangan bulat, alamat pengiriman, penggabungan item duplikat, harga, stok, dan min_stock pada orderController, productController, dan stockMovementController.
+Pemulihan Modul & Validasi Akhir ( f07ddb2, 2c7f028, c4f716b, 8ff3e0d, 65ed98a, 55dc155, dd588a7 ): Pemulihan penuh modul orderController dan userController, penambahan global error handler Multer/JSON (400), penguatan validasi bilangan bulat, alamat pengiriman, penggabungan item duplikat, harga, stok, dan min_stock pada orderController, productController, dan stockMovementController, serta penyusunan ulang bagian progres mingguan pada README.md.
