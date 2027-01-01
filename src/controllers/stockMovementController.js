@@ -1,5 +1,15 @@
 const { Op } = require('sequelize');
-const { sequelize, StockMovement, Product } = require('../models');
+const { sequelize, StockMovement, Product, Category } = require('../models');
+const {
+  HTTP_STATUS,
+  STOCK_MOVEMENT_TYPES,
+  NUMERIC_LIMITS,
+  isNonEmptyString,
+  parsePositiveInt,
+  parseNonNegativeInt,
+} = require('../config/constants');
+
+const VALID_MOVEMENT_TYPES = new Set([STOCK_MOVEMENT_TYPES.IN, STOCK_MOVEMENT_TYPES.OUT]);
 
 // 1. GET /api/stock-movements — Khusus Admin (?search=<produk/catatan>)
 const getAllStockMovements = async (req, res) => {
@@ -8,17 +18,19 @@ const getAllStockMovements = async (req, res) => {
     const productWhere = {};
     const movementWhere = {};
 
-    if (search) {
-      productWhere.name = { [Op.iLike]: `%${search}%` };
+    if (isNonEmptyString(search)) {
+      const term = `%${search.trim()}%`;
+      productWhere.name = { [Op.iLike]: term };
       movementWhere[Op.or] = [
-        { notes: { [Op.iLike]: `%${search}%` } },
-        { '$product.name$': { [Op.iLike]: `%${search}%` } },
+        { notes: { [Op.iLike]: term } },
+        { '$product.name$': { [Op.iLike]: term } },
       ];
     }
 
     const products = await Product.findAll({
       where: productWhere,
       attributes: ['id', 'name', 'stock', 'min_stock', 'image_url'],
+      include: [{ model: Category, as: 'category', attributes: ['id', 'name'] }],
       order: [['id', 'ASC']],
     });
 
@@ -30,7 +42,7 @@ const getAllStockMovements = async (req, res) => {
       order: [['id', 'DESC']],
     });
 
-    return res.status(200).json({
+    return res.status(HTTP_STATUS.OK).json({
       message: 'Daftar stok produk dan riwayat mutasi berhasil diambil.',
       data: {
         products,
@@ -38,7 +50,7 @@ const getAllStockMovements = async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({
+    return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
       message: 'Gagal mengambil data stok dan mutasi.',
       error: error.message,
     });
@@ -51,40 +63,25 @@ const createStockMovement = async (req, res) => {
   try {
     const { product_id, type, quantity, notes, extra_attributes } = req.body;
 
-    if (
-      product_id === undefined ||
-      product_id === null ||
-      String(product_id).trim() === '' ||
-      !type ||
-      quantity === undefined ||
-      quantity === null ||
-      String(quantity).trim() === ''
-    ) {
+    const parsedProductId = parsePositiveInt(product_id);
+    if (!parsedProductId) {
       await t.rollback();
-      return res.status(400).json({
-        message: 'Produk, jenis mutasi, dan jumlah wajib diisi.',
-      });
-    }
-
-    const parsedProductId = Number(product_id);
-    if (!Number.isInteger(parsedProductId) || parsedProductId <= 0) {
-      await t.rollback();
-      return res.status(400).json({
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
         message: 'ID produk tidak valid.',
       });
     }
 
-    if (!['MASUK', 'KELUAR'].includes(type)) {
+    if (!isNonEmptyString(type) || !VALID_MOVEMENT_TYPES.has(type)) {
       await t.rollback();
-      return res.status(400).json({
-        message: 'Jenis mutasi tidak valid. Gunakan MASUK atau KELUAR.',
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
+        message: `Jenis mutasi tidak valid. Gunakan ${STOCK_MOVEMENT_TYPES.IN} atau ${STOCK_MOVEMENT_TYPES.OUT}.`,
       });
     }
 
-    const qty = Number(quantity);
-    if (!Number.isInteger(qty) || qty <= 0) {
+    const qty = parsePositiveInt(quantity);
+    if (!qty) {
       await t.rollback();
-      return res.status(400).json({
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
         message: 'Jumlah mutasi harus berupa bilangan bulat lebih dari 0.',
       });
     }
@@ -92,17 +89,17 @@ const createStockMovement = async (req, res) => {
     const product = await Product.findByPk(parsedProductId, { transaction: t });
     if (!product) {
       await t.rollback();
-      return res.status(404).json({ message: 'Produk tidak ditemukan.' });
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Produk tidak ditemukan.' });
     }
 
     let newStock = product.stock;
-    if (type === 'MASUK') {
+    if (type === STOCK_MOVEMENT_TYPES.IN) {
       newStock += qty;
     } else {
       if (qty > product.stock) {
         await t.rollback();
-        return res.status(400).json({
-          message: `Stok KELUAR melebihi stok tersedia (${product.stock}).`,
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({
+          message: `Stok ${STOCK_MOVEMENT_TYPES.OUT} melebihi stok tersedia (${product.stock}).`,
         });
       }
       newStock -= qty;
@@ -113,7 +110,7 @@ const createStockMovement = async (req, res) => {
         product_id: product.id,
         type,
         quantity: qty,
-        notes: notes || null,
+        notes: isNonEmptyString(notes) ? notes.trim() : null,
         extra_attributes: extra_attributes || null,
       },
       { transaction: t }
@@ -122,7 +119,7 @@ const createStockMovement = async (req, res) => {
     await product.update({ stock: newStock }, { transaction: t });
     await t.commit();
 
-    return res.status(201).json({
+    return res.status(HTTP_STATUS.CREATED).json({
       message: 'Mutasi stok berhasil dicatat dan stok produk diperbarui.',
       data: {
         movement,
@@ -131,7 +128,7 @@ const createStockMovement = async (req, res) => {
     });
   } catch (error) {
     await t.rollback();
-    return res.status(500).json({
+    return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
       message: 'Gagal mencatat mutasi stok.',
       error: error.message,
     });
@@ -142,28 +139,32 @@ const createStockMovement = async (req, res) => {
 const updateStockMovement = async (req, res) => {
   const t = await sequelize.transaction();
   try {
-    const { id } = req.params;
+    const parsedId = parsePositiveInt(req.params.id);
+    if (!parsedId) {
+      await t.rollback();
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'ID riwayat mutasi tidak valid.' });
+    }
+
     const { notes, min_stock } = req.body;
 
-    const movement = await StockMovement.findByPk(id, { transaction: t });
+    const movement = await StockMovement.findByPk(parsedId, { transaction: t });
     if (!movement) {
       await t.rollback();
-      return res.status(404).json({ message: 'Riwayat mutasi tidak ditemukan.' });
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Riwayat mutasi tidak ditemukan.' });
     }
 
     if (notes !== undefined) {
-      await movement.update({ notes }, { transaction: t });
+      const normalizedNotes = isNonEmptyString(notes) ? notes.trim() : null;
+      await movement.update({ notes: normalizedNotes }, { transaction: t });
     }
 
     if (min_stock !== undefined) {
-      if (min_stock === null || String(min_stock).trim() === '') {
+      const parsedMinStock = parseNonNegativeInt(min_stock);
+      if (parsedMinStock === null) {
         await t.rollback();
-        return res.status(400).json({ message: 'Batas minimum stok harus berupa bilangan bulat minimal 0.' });
-      }
-      const parsedMinStock = Number(min_stock);
-      if (!Number.isInteger(parsedMinStock) || parsedMinStock < 0) {
-        await t.rollback();
-        return res.status(400).json({ message: 'Batas minimum stok harus berupa bilangan bulat minimal 0.' });
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({
+          message: 'Batas minimum stok harus berupa bilangan bulat minimal 0.',
+        });
       }
       const product = await Product.findByPk(movement.product_id, { transaction: t });
       if (product) {
@@ -173,19 +174,19 @@ const updateStockMovement = async (req, res) => {
 
     await t.commit();
 
-    const updated = await StockMovement.findByPk(id, {
+    const updated = await StockMovement.findByPk(parsedId, {
       include: [
         { model: Product, as: 'product', attributes: ['id', 'name', 'stock', 'min_stock'] },
       ],
     });
 
-    return res.status(200).json({
+    return res.status(HTTP_STATUS.OK).json({
       message: 'Catatan mutasi / batas minimum stok berhasil diperbarui.',
       data: updated,
     });
   } catch (error) {
     await t.rollback();
-    return res.status(500).json({
+    return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
       message: 'Gagal memperbarui catatan mutasi stok.',
       error: error.message,
     });
@@ -196,24 +197,28 @@ const updateStockMovement = async (req, res) => {
 const deleteStockMovement = async (req, res) => {
   const t = await sequelize.transaction();
   try {
-    const { id } = req.params;
+    const parsedId = parsePositiveInt(req.params.id);
+    if (!parsedId) {
+      await t.rollback();
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'ID riwayat mutasi tidak valid.' });
+    }
 
-    const movement = await StockMovement.findByPk(id, { transaction: t });
+    const movement = await StockMovement.findByPk(parsedId, { transaction: t });
     if (!movement) {
       await t.rollback();
-      return res.status(404).json({ message: 'Riwayat mutasi tidak ditemukan.' });
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Riwayat mutasi tidak ditemukan.' });
     }
 
     const product = await Product.findByPk(movement.product_id, { transaction: t });
     if (product) {
       const adjustedStock =
-        movement.type === 'MASUK'
+        movement.type === STOCK_MOVEMENT_TYPES.IN
           ? product.stock - movement.quantity
           : product.stock + movement.quantity;
 
-      if (adjustedStock < 0) {
+      if (adjustedStock < NUMERIC_LIMITS.MIN_NON_NEGATIVE_INT) {
         await t.rollback();
-        return res.status(400).json({
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({
           message: 'Riwayat tidak dapat dihapus karena akan membuat stok menjadi negatif.',
         });
       }
@@ -224,12 +229,12 @@ const deleteStockMovement = async (req, res) => {
     await movement.destroy({ transaction: t });
     await t.commit();
 
-    return res.status(200).json({
+    return res.status(HTTP_STATUS.OK).json({
       message: 'Riwayat mutasi berhasil dihapus dan stok produk disesuaikan.',
     });
   } catch (error) {
     await t.rollback();
-    return res.status(500).json({
+    return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
       message: 'Gagal menghapus riwayat mutasi stok.',
       error: error.message,
     });
