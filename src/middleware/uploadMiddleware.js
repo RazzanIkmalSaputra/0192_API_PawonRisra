@@ -1,6 +1,7 @@
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const { UPLOAD_CONFIG, NUMERIC_LIMITS } = require('../config/constants');
 
 const uploadDir = path.join(__dirname, '../../uploads');
 if (!fs.existsSync(uploadDir)) {
@@ -12,9 +13,13 @@ const storage = multer.diskStorage({
     cb(null, uploadDir);
   },
   filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * NUMERIC_LIMITS.RANDOM_SUFFIX_BASE)}`;
     const ext = path.extname(file.originalname).toLowerCase();
-    cb(null, `product-${uniqueSuffix}${ext}`);
+    const isPaymentUpload = req.originalUrl.includes(UPLOAD_CONFIG.PAYMENT_ROUTE_KEY);
+    const prefix = isPaymentUpload
+      ? UPLOAD_CONFIG.PAYMENT_FILE_PREFIX
+      : UPLOAD_CONFIG.PRODUCT_FILE_PREFIX;
+    cb(null, `${prefix}-${uniqueSuffix}${ext}`);
   },
 });
 
@@ -34,7 +39,7 @@ const upload = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 2 * 1024 * 1024, // Maksimal 2MB
+    fileSize: UPLOAD_CONFIG.MAX_FILE_SIZE_MB * 1024 * 1024,
   },
 });
 
