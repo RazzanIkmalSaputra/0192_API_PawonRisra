@@ -29,6 +29,11 @@ const StockMovement = sequelize.define(
       type: DataTypes.JSON,
       allowNull: true,
     },
+    created_at: {
+      type: DataTypes.DATE,
+      allowNull: false,
+      defaultValue: DataTypes.NOW,
+    },
   },
   {
     tableName: 'stock_movements',
