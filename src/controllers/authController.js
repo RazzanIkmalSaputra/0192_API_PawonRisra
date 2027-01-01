@@ -1,10 +1,15 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { User } = require('../models');
+const {
+  HTTP_STATUS,
+  USER_ROLES,
+  USER_STATUSES,
+  AUTH_CONFIG,
+  EMAIL_PATTERN,
+  isNonEmptyString,
+} = require('../config/constants');
 
-const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-// Fungsi pembantu membuat Access Token (1 jam) & Refresh Token (7 hari)
 const generateTokens = (user) => {
   const payload = {
     id: user.id,
@@ -13,11 +18,11 @@ const generateTokens = (user) => {
   };
 
   const access_token = jwt.sign(payload, process.env.JWT_ACCESS_SECRET, {
-    expiresIn: '1h',
+    expiresIn: AUTH_CONFIG.ACCESS_TOKEN_EXPIRES_IN,
   });
 
   const refresh_token = jwt.sign(payload, process.env.JWT_REFRESH_SECRET, {
-    expiresIn: '7d',
+    expiresIn: AUTH_CONFIG.REFRESH_TOKEN_EXPIRES_IN,
   });
 
   return { access_token, refresh_token };
@@ -28,43 +33,43 @@ const register = async (req, res) => {
   try {
     const { name, email, password } = req.body;
 
-    if (!name || !name.trim() || !email || !email.trim() || !password) {
-      return res.status(400).json({
+    if (!isNonEmptyString(name) || !isNonEmptyString(email) || typeof password !== 'string' || !password.length) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
         message: 'Nama, email, dan kata sandi wajib diisi.',
       });
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-    if (!emailRegex.test(normalizedEmail)) {
-      return res.status(400).json({
+    if (!EMAIL_PATTERN.test(normalizedEmail)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
         message: 'Format email tidak valid.',
       });
     }
 
-    if (String(password).length < 6) {
-      return res.status(400).json({
-        message: 'Kata sandi minimal 6 karakter.',
+    if (password.length < AUTH_CONFIG.MIN_PASSWORD_LENGTH) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
+        message: `Kata sandi minimal ${AUTH_CONFIG.MIN_PASSWORD_LENGTH} karakter.`,
       });
     }
 
     const existingUser = await User.findOne({ where: { email: normalizedEmail } });
     if (existingUser) {
-      return res.status(400).json({
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
         message: 'Email sudah terdaftar. Silakan gunakan email lain.',
       });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(password, AUTH_CONFIG.BCRYPT_SALT_ROUNDS);
 
     const newUser = await User.create({
       name: name.trim(),
       email: normalizedEmail,
       password: hashedPassword,
-      role: 'Customer',
-      status: 'Aktif',
+      role: USER_ROLES.CUSTOMER,
+      status: USER_STATUSES.ACTIVE,
     });
 
-    return res.status(201).json({
+    return res.status(HTTP_STATUS.CREATED).json({
       message: 'Registrasi akun Customer berhasil.',
       data: {
         id: newUser.id,
@@ -75,7 +80,7 @@ const register = async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({
+    return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
       message: 'Terjadi kesalahan pada server saat registrasi.',
       error: error.message,
     });
@@ -87,8 +92,8 @@ const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !email.trim() || !password) {
-      return res.status(400).json({
+    if (!isNonEmptyString(email) || typeof password !== 'string' || !password.length) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
         message: 'Email dan kata sandi wajib diisi.',
       });
     }
@@ -96,27 +101,27 @@ const login = async (req, res) => {
     const normalizedEmail = email.trim().toLowerCase();
     const user = await User.findOne({ where: { email: normalizedEmail } });
     if (!user) {
-      return res.status(401).json({
+      return res.status(HTTP_STATUS.UNAUTHORIZED).json({
         message: 'Email atau kata sandi salah.',
       });
     }
 
-    if (user.status === 'Nonaktif') {
-      return res.status(403).json({
+    if (user.status === USER_STATUSES.INACTIVE) {
+      return res.status(HTTP_STATUS.FORBIDDEN).json({
         message: 'Akun Anda sedang dinonaktifkan. Hubungi Admin Pawon Risra.',
       });
     }
 
     const isPasswordMatch = await bcrypt.compare(password, user.password);
     if (!isPasswordMatch) {
-      return res.status(401).json({
+      return res.status(HTTP_STATUS.UNAUTHORIZED).json({
         message: 'Email atau kata sandi salah.',
       });
     }
 
     const { access_token, refresh_token } = generateTokens(user);
 
-    return res.status(200).json({
+    return res.status(HTTP_STATUS.OK).json({
       message: 'Login berhasil.',
       access_token,
       refresh_token,
@@ -129,7 +134,7 @@ const login = async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({
+    return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
       message: 'Terjadi kesalahan pada server saat login.',
       error: error.message,
     });
@@ -141,8 +146,8 @@ const refreshToken = async (req, res) => {
   try {
     const { refresh_token } = req.body;
 
-    if (!refresh_token) {
-      return res.status(400).json({
+    if (!isNonEmptyString(refresh_token)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
         message: 'Refresh token wajib disertakan.',
       });
     }
@@ -150,8 +155,8 @@ const refreshToken = async (req, res) => {
     const decoded = jwt.verify(refresh_token, process.env.JWT_REFRESH_SECRET);
     const user = await User.findByPk(decoded.id);
 
-    if (!user || user.status === 'Nonaktif') {
-      return res.status(401).json({
+    if (!user || user.status === USER_STATUSES.INACTIVE) {
+      return res.status(HTTP_STATUS.UNAUTHORIZED).json({
         message: 'Sesi tidak valid atau akun dinonaktifkan.',
       });
     }
@@ -159,15 +164,15 @@ const refreshToken = async (req, res) => {
     const newAccessToken = jwt.sign(
       { id: user.id, email: user.email, role: user.role },
       process.env.JWT_ACCESS_SECRET,
-      { expiresIn: '1h' }
+      { expiresIn: AUTH_CONFIG.ACCESS_TOKEN_EXPIRES_IN }
     );
 
-    return res.status(200).json({
+    return res.status(HTTP_STATUS.OK).json({
       message: 'Access token berhasil diperbarui.',
       access_token: newAccessToken,
     });
   } catch (error) {
-    return res.status(401).json({
+    return res.status(HTTP_STATUS.UNAUTHORIZED).json({
       message: 'Refresh token tidak valid atau kedaluwarsa. Silakan login ulang.',
     });
   }
