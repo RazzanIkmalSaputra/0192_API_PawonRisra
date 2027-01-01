@@ -2,9 +2,11 @@
 
 Backend REST API Pawon Risra (Node.js, Express 5, Sequelize 6, PostgreSQL `pawon_risra`, JWT + RBAC, upload JPG/JPEG/PNG maks. 2 MB).
 
-- Base URL Lokal: `http://localhost:3000/api` | Emulator Android: `http://10.0.2.2:3000/api`
-- Akun bawaan:`customer@pawonrisra.com` / `customer123`
-- Cakupan: 7 tabel ERD, 26 endpoint (`auth`, `categories`, `products`, `orders`, `stock-movements`, `users`).
+- **Base URL Lokal:** `http://localhost:3000/api` | **Emulator Android:** `http://10.0.2.2:3000/api`
+- **Akun Bawaan:**
+  - Admin: `admin@pawonrisra.com` / `admin123`
+  - Customer: `customer@pawonrisra.com` / `customer123`
+- **Cakupan:** 7 tabel ERD, 26 endpoint (`auth`, `categories`, `products`, `orders`, `stock-movements`, `users`).
 
 Berikut adalah linimasa pengembangan proyek **Pawon Risra** (`0192_API_PawonRisra`) yang direkonstruksi secara riil berdasarkan riwayat *git commit*:
 
@@ -27,4 +29,5 @@ Berikut adalah linimasa pengembangan proyek **Pawon Risra** (`0192_API_PawonRisr
 ### 📅 Minggu 4 (28 Desember 2026 - 1 Januari 2027)
 - **Penyelarasan Fitur & Kontrol Akses SRS** (`ca00cb8`, `f952659`, `8480b1b`, `d9da82d`, `c219cc4`, `cc0631e`): Penambahan fitur pencarian pada `GET /api/categories`, pembatasan format gambar hanya JPG/JPEG/PNG (menghapus webp), pemasangan middleware `isCustomer` pada rute pesanan, pemasangan `verifyToken` pada `GET /api/categories`, implementasi penyesuaian CRUD produk/pesanan/stok/pengguna beserta pembaruan laporan progres di `README.md`, serta penyederhanaan aturan `.gitignore` untuk direktori `uploads/`.
 - **Pembersihan, Refaktor & Validasi Email** (`68e1015`, `610e86a`, `63ecc47`, `2e96c4a`, `81e668e`): Penghapusan endpoint non-SRS `GET /api`, penambahan validasi format & normalisasi email pada registrasi/login, refaktor sementara `orderController` dan `userController`, serta penambahan pengecekan `stock_movements` saat penghapusan produk.
-- **Pemulihan Modul, Validasi Akhir & Timestamp** (`f07ddb2`, `2c7f028`, `c4f716b`, `8ff3e0d`, `65ed98a`, `55dc155`, `dd588a7`, `362de6b`, `f3dde2c`): Pemulihan penuh modul `orderController` dan `userController`, penambahan global error handler Multer/JSON (400), penguatan validasi bilangan bulat, alamat pengiriman, penggabungan item duplikat, harga, stok, dan `min_stock` pada `orderController`, `productController`, dan `stockMovementController`, penyusunan ulang bagian progres mingguan pada `README.md`, serta penambahan field `created_at` dengan nilai default pada model `Order` dan `StockMovement`.
+- **Pemulihan Modul, Validasi Akhir & Timestamp** (`f07ddb2`, `2c7f028`, `c4f716b`, `8ff3e0d`, `65ed98a`, `55dc155`, `dd588a7`, `33fdbc6`, `362de6b`, `f3dde2c`): Pemulihan penuh modul `orderController` dan `userController`, penambahan global error handler Multer/JSON (400), penguatan validasi bilangan bulat, alamat pengiriman, penggabungan item duplikat, harga, stok, dan `min_stock` pada `orderController`, `productController`, dan `stockMovementController`, penambahan informasi dasar API serta penyusunan ulang progres mingguan pada `README.md`, dan penambahan field `created_at` dengan nilai default pada model `Order` dan `StockMovement`.
+- **Konstanta Konfigurasi Terpusat, Refaktor Akhir & Dokumentasi** (`e7cd804`, `66d1594`, `46d4659`, `f08fb71`, `f131c7a`, `cc24012`, `d1ae7d8`, `f8a2338`): Pembaruan linimasa `README.md`, penambahan `src/config/constants.js` berisi konstanta status HTTP, peran pengguna, status akun, tipe mutasi stok, konfigurasi autentikasi/upload, dan helper validasi; refaktor `authController`, `categoryController`, `stockMovementController`, `userController`, dan `uploadMiddleware` untuk memakai konstanta bersama, meningkatkan penanganan kesalahan/validasi tipe input dan ID, serta membedakan prefiks penamaan file unggahan.
